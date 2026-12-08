@@ -3,7 +3,7 @@
 // - Navigations: network first, cached shell as an offline fallback.
 // - Static assets (_next bundles, icons, manifest): cache first, refreshed in the background.
 // - /api/ traffic is never cached: job state and media must always be live.
-const VERSION = "umd-v3";
+const VERSION = "umd-v4";
 const CACHE = `${VERSION}-static`;
 const CORE = [
   "/",

@@ -17,16 +17,41 @@ const EXT_BY_TYPE: Record<string, string> = {
   "audio/mpeg": "mp3", "audio/mp4": "m4a", "audio/webm": "weba", "audio/ogg": "ogg",
 };
 
-/** Fetch a URL we already serve (image proxy or download file) and wrap it as a File
- *  with a sensible name/extension so the share sheet recognises it. */
+const TYPE_BY_EXT: Record<string, string> = {
+  jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp", gif: "image/gif", heic: "image/heic", avif: "image/avif",
+  mp4: "video/mp4", webm: "video/webm", mov: "video/quicktime", mkv: "video/x-matroska",
+  mp3: "audio/mpeg", m4a: "audio/mp4", aac: "audio/aac", ogg: "audio/ogg", opus: "audio/ogg", wav: "audio/wav", flac: "audio/flac", weba: "audio/webm",
+  zip: "application/zip",
+};
+export const extOf = (name: string) => (name.match(/\.([a-z0-9]{2,5})$/i)?.[1] || "").toLowerCase();
+
+/** iPhone / iPad (including iPadOS that reports as a Mac). */
+export function isIOS(): boolean {
+  if (typeof navigator === "undefined") return false;
+  return /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+}
+
+/** Fetch a URL we already serve (image proxy or download file) into memory and wrap it as a File
+ *  with a real name and MIME type (the server sends application/octet-stream, which the iOS
+ *  share sheet refuses). The app window never navigates to the file. */
 export async function fetchAsFile(url: string, fallbackName: string): Promise<File> {
   const r = await fetch(url);
   if (!r.ok) throw new Error(`fetch_${r.status}`);
   const blob = await r.blob();
-  const type = (blob.type || "application/octet-stream").split(";")[0].toLowerCase();
   let name = fallbackName;
-  if (!/\.[a-z0-9]{2,5}$/i.test(name) && EXT_BY_TYPE[type]) name = `${name}.${EXT_BY_TYPE[type]}`;
+  const srvType = (blob.type || "").split(";")[0].toLowerCase();
+  if (!extOf(name) && EXT_BY_TYPE[srvType]) name = `${name}.${EXT_BY_TYPE[srvType]}`;
+  const type = TYPE_BY_EXT[extOf(name)] || (srvType && srvType !== "application/octet-stream" ? srvType : "application/octet-stream");
   return new File([blob], name, { type });
+}
+
+/** Save a File without leaving the page: blob URL + anchor with the download attribute. */
+export function downloadBlob(file: File) {
+  const href = URL.createObjectURL(file);
+  const a = document.createElement("a");
+  a.href = href; a.download = file.name; a.rel = "noopener"; a.style.display = "none";
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(href), 60000);
 }
 
 /** Open the share sheet with the files. Returns true when the sheet handled the save

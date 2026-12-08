@@ -22,14 +22,14 @@ export default function AnalysisResult({ media }: { media: MediaItem }) {
           <div className="flex flex-wrap items-center gap-2">
             <span className="chip bg-violet-100 text-violet-700 dark:bg-violet-500/20 dark:text-violet-300">{media.platform_name}</span>
             {media.duration ? <span className="text-xs text-slate-500 dark:text-slate-400" dir="ltr">{fmtDuration(media.duration)}</span> : null}
-            {hasImages && <span className="text-xs text-slate-500 dark:text-slate-400">{t("imagesCount", { n: media.images.length })}</span>}
+            {hasImages && <span className="text-xs text-slate-500 dark:text-slate-400">{media.images.length === 1 ? t("imageOne") : t("imagesCount", { n: media.images.length })}</span>}
           </div>
           <h2 className="text-lg sm:text-xl font-bold mt-1 break-words">{media.title}</h2>
           {media.description && <p className="text-sm text-slate-500 dark:text-slate-400 line-clamp-2 mt-1 break-words">{media.description}</p>}
         </div>
       </div>
       {hasImages && <GallerySelector mediaId={media.id} images={media.images} />}
-      {hasImages && hasFormats && <p className="text-sm text-slate-500 dark:text-slate-400">{t("mixedNote")}</p>}
+      {hasImages && media.formats.some((f) => f.kind !== "audio" && f.type !== "audio") && <p className="text-sm text-slate-500 dark:text-slate-400">{t("mixedNote")}</p>}
       {hasFormats && <FormatPicker media={media} />}
       {!hasImages && !hasFormats && <p className="text-slate-500">{t("noFormats")}</p>}
       {media.subtitles && media.subtitles.length > 0 && <p className="text-xs text-slate-500 dark:text-slate-400">{t("subtitles")}: {media.subtitles.map((s) => s.lang).join(", ")}</p>}

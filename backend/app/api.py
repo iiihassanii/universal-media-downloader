@@ -5,7 +5,7 @@ import httpx
 from fastapi import APIRouter, Request, HTTPException
 from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel, Field
-from .security import validate_url, detect_platform, PLATFORMS, safe_filename
+from .security import validate_url, detect_platform, PLATFORMS, safe_filename, safe_stem
 from .jobs import STORE, InvalidTransition
 from .rate_limit import client_key, check, acquire_slot, release_slot, MAX_OUTPUT_BYTES
 from .extractor import extract, ytdlp_base, cookies_path
@@ -37,7 +37,7 @@ def _public_media(m):
                         "ext": i.get("ext", "jpg")} for i in m["images"]],
             "subtitles": m.get("subtitles", [])}
 
-_HIDDEN_FORMAT_KEYS = {"selector", "args"}
+_HIDDEN_FORMAT_KEYS = {"selector", "args", "direct_url", "direct_headers"}
 
 def _public_format(f):
     return {k: v for k, v in f.items() if k not in _HIDDEN_FORMAT_KEYS}
@@ -145,7 +145,7 @@ def create_download(body: DownloadIn, request: Request):
     except HTTPException:
         release_slot(key); raise
 
-def _fetch_image(url, headers, dest_dir, stem, max_hops=4):
+def _fetch_image(url, headers, dest_dir, stem, max_hops=4, audio=False):
     """Download one image with SSRF validation on the URL and on every redirect hop.
     Returns the saved Path. Raises ValueError with a safe code on failure."""
     hdrs = {"User-Agent": headers.get("User-Agent") or headers.get("user-agent") or "Mozilla/5.0 (compatible; UMD/1.0)"}
@@ -163,9 +163,10 @@ def _fetch_image(url, headers, dest_dir, stem, max_hops=4):
                 if r.status_code != 200:
                     raise ValueError("image_fetch_failed")
                 ctype = (r.headers.get("content-type") or "").split(";")[0].strip().lower()
-                if not ctype.startswith("image/"):
+                if not (ctype.startswith("image/") or (audio and ctype.startswith(("audio/", "video/", "application/octet-stream")))):
                     raise ValueError("image_fetch_failed")
-                ext = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/gif": "gif",
+                ext = {"audio/mpeg": "mp3", "audio/mp4": "m4a", "video/mp4": "m4a", "audio/aac": "aac", "audio/x-m4a": "m4a"}.get(ctype) if audio else None
+                ext = ext or {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/gif": "gif",
                        "image/heic": "heic", "image/avif": "avif"}.get(ctype) or (mimetypes.guess_extension(ctype) or ".jpg").lstrip(".")
                 path = dest_dir / f"{stem}.{ext}"
                 size = 0
@@ -218,12 +219,36 @@ def _finish_gallery(job_id, key):
         release_slot(key)
 
 
+def _rename_pretty(path, media, fallback):
+    """Give the finished file a readable Unicode name; never an empty or '_' name."""
+    stem = safe_stem(media.get("title"), f"{media.get('platform') or fallback}-{str(media.get('id', ''))[:6]}")
+    target = path.with_name(f"{stem}{path.suffix}")
+    n = 2
+    while target.exists() and target != path:
+        target = path.with_name(f"{stem} ({n}){path.suffix}"); n += 1
+    try:
+        path.rename(target)
+        return target
+    except OSError:
+        return path
+
+
 def _finish_download(job_id, key):
     import re, subprocess, time
     try:
         job = STORE.get("downloads", job_id)
         m = STORE.get_media(job["media_id"])
         STORE.transition("downloads", job_id, "preparing", progress=5.0)
+        fmt0 = next((f for f in (m or {}).get("formats", []) if f["format_id"] == job.get("format_id")), None)
+        if fmt0 and fmt0.get("direct_url"):  # TikTok slideshow sound: plain HTTPS fetch, SSRF-checked per hop
+            STORE.transition("downloads", job_id, "downloading", progress=20.0)
+            outdir = storage.job_dir(job_id)
+            p = _fetch_image(fmt0["direct_url"], fmt0.get("direct_headers") or {}, outdir, "audio", audio=True)
+            p = _rename_pretty(p, m, "audio")
+            STORE.transition("downloads", job_id, "processing", progress=95.0)
+            STORE.transition("downloads", job_id, "completed", progress=100.0,
+                             extra={"files": [{"name": p.name, "path": str(p), "size": p.stat().st_size, "kind": "file"}]})
+            return
         base = ytdlp_base()
         if not base or not m:
             STORE.transition("downloads", job_id, "failed", error_code="extractor_unavailable"); return
@@ -232,7 +257,7 @@ def _finish_download(job_id, key):
         selector = (fmt or {}).get("selector") or job.get("format_id") or "b"
         extra = list((fmt or {}).get("args") or [])
         STORE.transition("downloads", job_id, "downloading", progress=10.0)
-        cmd = base + ["-f", selector, "-o", str(outdir / "%(title).80B.%(ext)s"), "--restrict-filenames",
+        cmd = base + ["-f", selector, "-o", str(outdir / "dl-%(id).40s.%(ext)s"),
                       "--socket-timeout", "15", "--newline", "--no-warnings",
                       "--progress-template", "download:UMDPROG %(progress._percent_str)s"] + extra
         if m.get("playlist_item"):
@@ -273,8 +298,13 @@ def _finish_download(job_id, key):
             storage.cleanup_job(job_id)
             STORE.transition("downloads", job_id, "failed", error_code="output_too_large"); return
         STORE.transition("downloads", job_id, "processing", progress=95.0)
+        files = [_rename_pretty(p, m, "media") for p in files]
         entries = [{"name": p.name, "path": str(p), "size": p.stat().st_size, "kind": "file"} for p in files]
         STORE.transition("downloads", job_id, "completed", progress=100.0, extra={"files": entries})
+    except ValueError as e:
+        storage.cleanup_job(job_id)
+        try: STORE.transition("downloads", job_id, "failed", error_code=getattr(e, "code", None) or str(e) or "download_failed")
+        except Exception: pass
     except Exception:
         try: STORE.transition("downloads", job_id, "failed", error_code="processing_failed")
         except Exception: pass
@@ -344,7 +374,7 @@ def get_file(job_id: str, file: str | None = None):
     path = Path(entry["path"])
     if not path.exists() or path.stat().st_size > MAX_OUTPUT_BYTES:
         _err("file_not_found", 404)
-    return FileResponse(path, filename=safe_filename(entry["name"]), media_type="application/octet-stream")
+    return FileResponse(path, filename=safe_filename(entry["name"]), media_type=(mimetypes.guess_type(entry["name"])[0] or "application/octet-stream"))
 
 @router.delete("/downloads/{job_id}")
 def delete_download(job_id: str):

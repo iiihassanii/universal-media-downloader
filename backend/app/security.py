@@ -63,11 +63,29 @@ def validate_redirect_url(raw: str) -> str:
     """Revalidate every redirect destination the same way."""
     return validate_url(raw)
 
+def safe_stem(title, default: str = "media", max_len: int = 80) -> str:
+    """File name stem that keeps Unicode letters/digits (Arabic, CJK, accents), drops emoji and
+    path/control characters, and falls back to `default` when nothing readable is left."""
+    import re, unicodedata
+    out = []
+    for ch in unicodedata.normalize("NFC", title or ""):
+        cat = unicodedata.category(ch)
+        if cat[0] in ("L", "N") or ch in " -_.()":
+            out.append(ch)
+        elif cat[0] == "M":  # combining marks (Arabic harakat, accents)
+            out.append(ch)
+        elif ch in "\u200c\u200d" or cat[0] in ("S", "C", "P", "Z"):
+            out.append(" ")
+    n = re.sub(r"\s+", " ", "".join(out)).strip(" ._-")[:max_len].strip(" ._-")
+    return n if re.search(r"[^\W_]", n, re.UNICODE) else default
+
+
 def safe_filename(name: str, default: str = "file") -> str:
-    import re
-    n = re.sub(r"[^A-Za-z0-9._\- ]", "_", (name or default).strip())
-    n = n.strip(" .")
-    return n or default
+    """Keeps the extension and Unicode letters; never returns just '_'."""
+    import os
+    stem, ext = os.path.splitext((name or "").strip())
+    ext = "".join(c for c in ext if c.isalnum() or c == ".")[:8]
+    return f"{safe_stem(stem, default)}{ext}"
 
 PLATFORMS = [
     {"name": "YouTube", "slug": "youtube", "domains": ["youtube.com", "www.youtube.com", "youtu.be", "music.youtube.com"], "is_enabled": True},

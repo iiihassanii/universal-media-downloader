@@ -267,6 +267,27 @@ def _classify(stderr: str, platform_slug: str = "") -> tuple[str, str]:
     return "extraction_failed", detail
 
 
+def _tiktok_photo_media(url: str, platform):
+    from . import tiktok
+    ok, res = tiktok.fetch_photo_post(url)
+    if not ok:
+        return False, res
+    headers = {"User-Agent": tiktok.MOBILE_UA, "Referer": "https://www.tiktok.com/"}
+    images = [{"id": f"img-{i + 1}", "position": i, "width": im["width"], "height": im["height"],
+               "ext": _ext_from_url(im["url"]), "_url": im["url"], "_headers": headers}
+              for i, im in enumerate(res["images"])]
+    formats = []
+    if res["audio_url"]:
+        formats.append({"format_id": "tt-audio", "type": "audio", "kind": "audio", "container": "m4a",
+                        "resolution": None, "codec": None, "bitrate": None, "filesize": None, "has_audio": True,
+                        "is_original": True, "direct_url": res["audio_url"], "direct_headers": headers})
+    return True, {"id": str(uuid.uuid4()), "platform": "tiktok", "platform_name": (platform or {}).get("name") or "TikTok",
+                  "source_url": url, "title": res["title"], "description": res["description"][:2000],
+                  "thumbnail": None, "duration": res["duration"] if isinstance(res["duration"], (int, float)) else None,
+                  "type": "gallery" if len(images) > 1 or formats else "image", "formats": formats, "images": images,
+                  "playlist_item": None, "subtitles": [], "extractor_args": None}
+
+
 def extract(url: str):
     """Returns (ok, media_or_error). ok=False -> {'error_code': ...}."""
     try:
@@ -275,6 +296,14 @@ def extract(url: str):
         return False, {"error_code": getattr(e, "code", "invalid_url")}
     platform = detect_platform(url)
     slug = (platform or {}).get("slug")
+    if slug == "tiktok":
+        from . import tiktok
+        try:
+            url = tiktok.resolve_url(url)  # short links (vt./vm.) -> canonical, SSRF-checked per hop
+        except ValueError as e:
+            return False, {"error_code": getattr(e, "code", "invalid_url")}
+        if tiktok.is_photo_url(url):
+            return _tiktok_photo_media(url, platform)
     base = ytdlp_base()
     if not base:
         return False, {"error_code": "extractor_unavailable"}
