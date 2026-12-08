@@ -1,6 +1,6 @@
 fastapi==0.115.6
 uvicorn[standard]==0.34.0
-yt-dlp==2024.12.13
+yt-dlp==2026.12.6
 redis==5.2.1
 rq==1.15.1
 psycopg[binary]==3.2.3

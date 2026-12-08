@@ -80,11 +80,16 @@ PLATFORMS = [
     {"name": "Reddit", "slug": "reddit", "domains": ["reddit.com", "www.reddit.com", "old.reddit.com"], "is_enabled": True},
     {"name": "SoundCloud", "slug": "soundcloud", "domains": ["soundcloud.com", "www.soundcloud.com"], "is_enabled": True},
     {"name": "Twitch", "slug": "twitch", "domains": ["twitch.tv", "www.twitch.tv", "clips.twitch.tv"], "is_enabled": True},
+    {"name": "Direct file", "slug": "direct", "domains": [], "is_enabled": True},
 ]
+
+DIRECT_EXTS = (".mp4", ".webm", ".mov", ".mkv", ".mp3", ".m4a", ".wav", ".ogg", ".flac",
+               ".jpg", ".jpeg", ".png", ".webp", ".gif")
 
 def detect_platform(url: str):
     try:
-        host = urlparse(url).hostname or ""
+        parsed = urlparse(url)
+        host = parsed.hostname or ""
     except Exception:
         return None
     host = host.lower()
@@ -92,4 +97,9 @@ def detect_platform(url: str):
         for d in p["domains"]:
             if host == d or host.endswith("." + d):
                 return p
+    # Direct media file (MP4/MP3/image, ...) on any public host: yt-dlp's
+    # generic extractor handles it. Without this, direct links were rejected
+    # as unsupported_source even though the frontend demo handled them.
+    if parsed.path.lower().endswith(DIRECT_EXTS):
+        return {"name": "Direct file", "slug": "direct", "domains": [], "is_enabled": True}
     return None

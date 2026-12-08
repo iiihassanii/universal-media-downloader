@@ -58,6 +58,32 @@ def _normalize(info: dict, url: str, platform) -> dict:
                       for k, v in (info.get("subtitles") or {}).items()][:10],
     }
 
+def _run_ytdlp(cmd):
+    try:
+        return subprocess.run(cmd, capture_output=True, text=True,
+                              timeout=ANALYSIS_TIMEOUT, shell=False)
+    except subprocess.TimeoutExpired:
+        return None
+
+def _classify(stderr: str) -> tuple[str, str]:
+    """(error_code, sanitized detail) — detail is the last line of stderr,
+    truncated, with any URL query stripped so tokens never leak."""
+    raw = (stderr or "").strip().splitlines()
+    detail = raw[-1][:300] if raw else ""
+    # Strip anything that looks like a URL with a query string.
+    if "?" in detail:
+        detail = detail.split("?", 1)[0]
+    err = (stderr or "").lower()
+    if "private" in err or "login" in err or "sign in" in err:
+        return "private_or_restricted", detail
+    if "unsupported url" in err:
+        return "unsupported_source", detail
+    if "not available" in err or "removed" in err or "404" in err:
+        return "source_unavailable", detail
+    if "sign in to confirm" in err or "bot" in err or "403" in err:
+        return "source_blocked_bot_check", detail
+    return "extraction_failed", detail
+
 def extract(url: str) -> dict:
     """Returns (ok, media_or_error). ok=False -> {'error_code': ...}."""
     try:
@@ -67,36 +93,41 @@ def extract(url: str) -> dict:
     platform = detect_platform(url)
     ytdlp = shutil.which("yt-dlp")
     if ytdlp:
-        cmd = [ytdlp, "--no-playlist", "--dump-json", "--no-warnings",
-               "--socket-timeout", "15", "--max-downloads", "1", url]
+        base = [ytdlp]
     else:
-        # Fallback: yt-dlp installed as a Python package but not on PATH
         import sys
         try:
             import yt_dlp  # noqa: F401
         except ImportError:
             return False, {"error_code": "extractor_unavailable"}
-        cmd = [sys.executable, "-m", "yt_dlp", "--no-playlist", "--dump-json", "--no-warnings",
-               "--socket-timeout", "15", "--max-downloads", "1", url]
-    try:
-        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=ANALYSIS_TIMEOUT, shell=False)
-    except subprocess.TimeoutExpired:
-        return False, {"error_code": "analysis_timeout"}
-    except Exception:
-        return False, {"error_code": "extraction_failed"}
-    if proc.returncode != 0:
-        err = (proc.stderr or "").lower()
-        if "private" in err or "login" in err or "sign in" in err:
-            code = "private_or_restricted"
-        elif "unsupported url" in err:
-            code = "unsupported_source"
-        elif "not available" in err or "removed" in err or "404" in err:
-            code = "source_unavailable"
-        else:
-            code = "extraction_failed"
-        return False, {"error_code": code}
-    try:
-        info = json.loads(proc.stdout)
-    except Exception:
-        return False, {"error_code": "extraction_failed"}
-    return True, _normalize(info, url, platform)
+        base = [sys.executable, "-m", "yt_dlp"]
+    # Attempt 1: default client. Attempt 2 (YouTube only): Android player
+    # client — the web client is the one datacenter IPs most often get
+    # bot-checked on. Attempt 3: generic extractor, no playlist.
+    attempts = [
+        ["--no-playlist", "--dump-json", "--no-warnings",
+         "--socket-timeout", "15", "--max-downloads", "1"],
+    ]
+    if (platform or {}).get("slug") == "youtube":
+        attempts.append(["--no-playlist", "--dump-json", "--no-warnings",
+                         "--socket-timeout", "15", "--max-downloads", "1",
+                         "--extractor-args", "youtube:player_client=android"])
+    attempts.append(["--no-playlist", "--dump-json", "--no-warnings",
+                     "--socket-timeout", "15", "--max-downloads", "1",
+                     "--force-generic-extractor"])
+    last_code, last_detail = "extraction_failed", ""
+    for args in attempts:
+        proc = _run_ytdlp(base + args + [url])
+        if proc is None:
+            return False, {"error_code": "analysis_timeout"}
+        if proc.returncode == 0:
+            try:
+                info = json.loads(proc.stdout)
+            except Exception:
+                return False, {"error_code": "extraction_failed"}
+            return True, _normalize(info, url, platform)
+        last_code, last_detail = _classify(proc.stderr)
+        # Private / removed / unsupported: retrying will not help.
+        if last_code in ("private_or_restricted", "unsupported_source", "source_unavailable"):
+            break
+    return False, {"error_code": last_code, "error_detail": last_detail}

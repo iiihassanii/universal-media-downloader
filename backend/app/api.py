@@ -39,7 +39,8 @@ def _run_analysis(job_id, url):
         STORE.transition("analysis", job_id, "running")
         ok, result = extract(url)
         if not ok:
-            STORE.transition("analysis", job_id, "failed", error_code=result["error_code"])
+            STORE.transition("analysis", job_id, "failed", error_code=result["error_code"],
+                             extra={"error_detail": result.get("error_detail", "")})
             return
         media = STORE.put_media(result)
         STORE.transition("analysis", job_id, "completed", progress=100.0, extra={"media_id": media["id"]})
@@ -152,7 +153,10 @@ def _finish_download(job_id, key):
         fmt = job.get("format_id") or "best"
         STORE.transition("downloads", job_id, "downloading", progress=30.0)
         cmd = [ytdlp, "-f", fmt, "-o", str(outdir / "%(title).80s.%(ext)s"),
-               "--no-playlist", "--socket-timeout", "15", m["source_url"]]
+               "--no-playlist", "--socket-timeout", "15"]
+        if m.get("platform") == "youtube":
+            cmd += ["--extractor-args", "youtube:player_client=android"]
+        cmd += [m["source_url"]]
         proc = subprocess.run(cmd, capture_output=True, text=True, timeout=300, shell=False)
         files = [p for p in outdir.iterdir() if p.is_file()]
         if proc.returncode != 0 or not files:
