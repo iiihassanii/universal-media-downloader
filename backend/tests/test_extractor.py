@@ -87,3 +87,25 @@ def test_gallery_download_zip_and_individual_and_no_path_leak(monkeypatch):
     pub = c.get("/api/v1/media/m-g2").json()
     assert all("_url" not in i and "url" not in i for i in pub["images"])
     srv.shutdown()
+
+def test_merged_selector_prefers_ios_playable_streams():
+    raw = [
+        {"format_id": "v-av1", "ext": "mp4", "vcodec": "av01.0", "acodec": "none", "height": 1080, "tbr": 5000},
+        {"format_id": "v-h264", "ext": "mp4", "vcodec": "avc1.640028", "acodec": "none", "height": 1080, "tbr": 4000},
+        {"format_id": "a-opus", "ext": "webm", "vcodec": "none", "acodec": "opus", "abr": 130},
+        {"format_id": "a-aac", "ext": "m4a", "vcodec": "none", "acodec": "mp4a.40.2", "abr": 128},
+    ]
+    ids = {x["format_id"]: x for x in build_formats(raw)}
+    sel = ids["m-1080"]["selector"]
+    # H.264 + AAC combinations are tried before any VP9/AV1/Opus pair.
+    assert "bv*[height<=1080][vcodec^=avc1]+ba[acodec^=mp4a]" in sel
+    assert sel.index("[vcodec^=avc1]") < sel.rindex("bv*[height<=1080]+ba")
+    assert ids["m-1080"]["codec"] == "h264"  # an iPhone-ready stream exists at this height
+
+def test_merged_codec_hint_is_honest_without_h264():
+    raw = [
+        {"format_id": "v-av1", "ext": "mp4", "vcodec": "av01.0.08M", "acodec": "none", "height": 1080, "tbr": 5000},
+        {"format_id": "a-opus", "ext": "webm", "vcodec": "none", "acodec": "opus", "abr": 130},
+    ]
+    ids = {x["format_id"]: x for x in build_formats(raw)}
+    assert ids["m-1080"]["codec"].startswith("av01")  # frontend warns: needs conversion for iPhone

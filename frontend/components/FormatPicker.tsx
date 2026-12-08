@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { DownloadJob, FormatKind, MediaFormat, MediaItem } from "@/lib/types";
 import { fmtSize } from "@/lib/types";
 import { api, ApiError, fileUrl, pollJob } from "@/lib/api";
-import { fetchAsFile } from "@/lib/share";
+import { fetchAsFile, isIOS, isIosUnfriendly } from "@/lib/share";
 import SaveBar from "./SaveBar";
 import { useApp } from "./Providers";
 import ProgressTracker from "./ProgressTracker";
@@ -12,6 +12,7 @@ const kindOf = (f: MediaFormat): FormatKind => f.kind ?? (f.type === "audio" ? "
 
 export default function FormatPicker({ media }: { media: MediaItem }) {
   const { t, err } = useApp();
+  const ios = useMemo(() => isIOS(), []);
   const groups = useMemo(() => {
     const g: Record<FormatKind, MediaFormat[]> = { video_audio: [], audio: [], video_only: [] };
     media.formats.forEach((f) => g[kindOf(f)].push(f));
@@ -38,6 +39,7 @@ export default function FormatPicker({ media }: { media: MediaItem }) {
     if (f.bitrate && k === "audio" && f.is_original) parts.push(`${Math.round(f.bitrate)} kbps`);
     const s = fmtSize(f.filesize); if (s) parts.push(`${f.filesize && !f.is_original ? "~" : ""}${s}`);
     if (k === "video_only") parts.push(`🔇 ${t("noAudio")}`);
+    if (ios && isIosUnfriendly(f.container, f.codec)) parts.push(f.is_original ? `⚠ ${t("notIos")}` : `⚙ ${t("converted")}`);
     return parts.join(" · ");
   };
 

@@ -12,7 +12,7 @@ def test_health_ready_platforms():
 def test_analyze_rejects_ssrf_and_invalid():
     assert client.post("/api/v1/analyze", json={"url": "http://127.0.0.1/"}).status_code in (400, 422)
     assert client.post("/api/v1/analyze", json={"url": "not a url"}).status_code in (400, 422)
-    assert client.post("/api/v1/analyze", json={"url": "https://unknown-site-xyz.example/v/1"}).status_code == 422
+    assert client.post("/api/v1/analyze", json={"url": "https://example.com/v/1"}).status_code == 422
 
 def test_gallery_ownership_validation():
     media = {"id": "m-gallery", "platform": "instagram", "platform_name": "Instagram",

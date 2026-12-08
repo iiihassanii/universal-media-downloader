@@ -138,10 +138,28 @@ def build_formats(raw_formats: list) -> list:
                 size += _size(best_audio)
         elif cand_p:
             size = _size(max(cand_p, key=lambda f: f.get("tbr") or 0))
+        # iPhone first: H.264 (avc1/h264) + AAC (mp4a/aac) streams play in Safari and save to
+        # Photos; VP9/AV1/Opus merged into MP4 does not. Prefer those streams at this height,
+        # fall back to any best stream when the source has none (postprocess then converts).
+        at_h = [f for f in vids + vonly if (f.get("height") or 0) <= h]
+        ios_v = next((str(f.get("vcodec")) for f in at_h
+                      if str(f.get("vcodec") or "").lower().startswith(("avc1", "h264"))), None)
+        # codec is reported honestly: "h264" when an iPhone-ready stream exists at this height,
+        # otherwise the codec the merge would really deliver (the frontend warns it needs conversion).
+        codec_hint = "h264" if ios_v else (max(at_h, key=lambda f: f.get("tbr") or 0, default={}).get("vcodec"))
+        sel = (f"bv*[height<={h}][vcodec^=avc1]+ba[acodec^=mp4a]/"
+               f"bv*[height<={h}][vcodec^=avc1]+ba[acodec=aac]/"
+               f"bv*[height<={h}][vcodec=h264]+ba[acodec^=mp4a]/"
+               f"bv*[height<={h}][vcodec=h264]+ba[acodec=aac]/"
+               f"bv*[height<={h}][vcodec^=avc1]+ba/"
+               f"bv*[height<={h}][vcodec=h264]+ba/"
+               f"bv*[height<={h}]+ba[acodec^=mp4a]/"
+               f"bv*[height<={h}]+ba[acodec=aac]/"
+               f"bv*[height<={h}]+ba/b[height<={h}]/b")
         out.append({"format_id": f"m-{h}", "type": "video", "kind": "video_audio", "container": "mp4",
-                    "resolution": f"{h}p", "codec": None, "bitrate": None, "filesize": size,
+                    "resolution": f"{h}p", "codec": codec_hint, "bitrate": None, "filesize": size,
                     "has_audio": True, "is_original": False,
-                    "selector": f"bv*[height<={h}]+ba/b[height<={h}]/b", "args": ["--merge-output-format", "mp4", "-S", "ext:mp4:m4a"]})
+                    "selector": sel, "args": ["--merge-output-format", "mp4", "-S", "ext:mp4:m4a"]})
     if not heights and vids:  # no height info (direct files etc.): offer the formats as they are
         for f in sorted(vids, key=lambda f: f.get("tbr") or 0, reverse=True)[:6]:
             out.append({"format_id": str(f["format_id"]), "type": "video", "kind": "video_audio",

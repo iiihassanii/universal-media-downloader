@@ -9,7 +9,7 @@ from .security import validate_url, detect_platform, PLATFORMS, safe_filename, s
 from .jobs import STORE, InvalidTransition
 from .rate_limit import client_key, check, acquire_slot, release_slot, MAX_OUTPUT_BYTES
 from .extractor import extract, ytdlp_base, cookies_path
-from . import storage
+from . import storage, postprocess
 
 router = APIRouter()
 
@@ -195,6 +195,7 @@ def _finish_gallery(job_id, key):
         for n, img in enumerate(chosen, 1):
             saved.append(_fetch_image(img["_url"], img.get("_headers") or {}, outdir, f"image-{img['position'] + 1:02d}"))
             STORE.transition_progress("downloads", job_id, 10.0 + 75.0 * n / len(chosen))
+        saved = [postprocess.finish_file(p) for p in saved]  # EXIF date = now, so Photos files them as newest
         if sum(p.stat().st_size for p in saved) > MAX_OUTPUT_BYTES:
             storage.cleanup_job(job_id)
             STORE.transition("downloads", job_id, "failed", error_code="output_too_large"); return
@@ -244,7 +245,7 @@ def _finish_download(job_id, key):
             STORE.transition("downloads", job_id, "downloading", progress=20.0)
             outdir = storage.job_dir(job_id)
             p = _fetch_image(fmt0["direct_url"], fmt0.get("direct_headers") or {}, outdir, "audio", audio=True)
-            p = _rename_pretty(p, m, "audio")
+            p = postprocess.finish_file(_rename_pretty(p, m, "audio"))
             STORE.transition("downloads", job_id, "processing", progress=95.0)
             STORE.transition("downloads", job_id, "completed", progress=100.0,
                              extra={"files": [{"name": p.name, "path": str(p), "size": p.stat().st_size, "kind": "file"}]})
@@ -298,7 +299,7 @@ def _finish_download(job_id, key):
             storage.cleanup_job(job_id)
             STORE.transition("downloads", job_id, "failed", error_code="output_too_large"); return
         STORE.transition("downloads", job_id, "processing", progress=95.0)
-        files = [_rename_pretty(p, m, "media") for p in files]
+        files = [postprocess.finish_file(_rename_pretty(p, m, "media")) for p in files]  # iOS-playable + creation_time=now
         entries = [{"name": p.name, "path": str(p), "size": p.stat().st_size, "kind": "file"} for p in files]
         STORE.transition("downloads", job_id, "completed", progress=100.0, extra={"files": entries})
     except ValueError as e:

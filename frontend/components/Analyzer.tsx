@@ -6,7 +6,7 @@ import { useApp } from "./Providers";
 import ProgressTracker from "./ProgressTracker";
 import AnalysisResult from "./AnalysisResult";
 
-export default function Analyzer({ initial = "", onHistory }: { initial?: string; onHistory?: () => void }) {
+export default function Analyzer({ initial = "" }: { initial?: string }) {
   const { t, err } = useApp();
   const [url, setUrl] = useState(initial);
   const [busy, setBusy] = useState(false);
@@ -17,7 +17,6 @@ export default function Analyzer({ initial = "", onHistory }: { initial?: string
   const runId = useRef(0);
   const resultRef = useRef<HTMLDivElement>(null);
   useEffect(() => { if (initial) setUrl(initial); }, [initial]);
-  useEffect(() => { const h = (e: Event) => { const u = (e as CustomEvent<string>).detail; if (u) { setUrl(u); } }; window.addEventListener("umd-fill", h); return () => window.removeEventListener("umd-fill", h); }, []);
 
   async function submit(e?: React.FormEvent) {
     e?.preventDefault();
@@ -29,9 +28,6 @@ export default function Analyzer({ initial = "", onHistory }: { initial?: string
       const j = await api.analyze(u);
       if (my !== runId.current) return;
       setJob(j);
-      const hist: string[] = JSON.parse(localStorage.getItem("umd-history") || "[]");
-      localStorage.setItem("umd-history", JSON.stringify([u, ...hist.filter((x) => x !== u)].slice(0, 8)));
-      onHistory?.();
       const done = await pollJob<AnalysisJob>(j.id, "analysis", { timeoutMs: 150000, onUpdate: (x) => { if (my === runId.current) setJob(x); }, signal: { get cancelled() { return my !== runId.current; } } as { cancelled: boolean } });
       if (my !== runId.current) return;
       if (done.status !== "completed" || !done.media_id) { setError(done.error_code || "extraction_failed"); return; }

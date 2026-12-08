@@ -25,6 +25,14 @@ const TYPE_BY_EXT: Record<string, string> = {
 };
 export const extOf = (name: string) => (name.match(/\.([a-z0-9]{2,5})$/i)?.[1] || "").toLowerCase();
 
+/** Codecs/containers an iPhone cannot play (no preview, Photos refuses them). */
+export function isIosUnfriendly(container?: string | null, codec?: string | null): boolean {
+  const c = (container || "").toLowerCase();
+  const v = (codec || "").toLowerCase();
+  if (c === "webm" || c === "mkv" || c === "opus") return true;
+  return /vp0?8|vp0?9|vp09|av0?1|av01|opus|theora/.test(v);
+}
+
 /** iPhone / iPad (including iPadOS that reports as a Mac). */
 export function isIOS(): boolean {
   if (typeof navigator === "undefined") return false;
