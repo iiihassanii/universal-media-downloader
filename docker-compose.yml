@@ -1,0 +1,35 @@
+services:
+  web:
+    build: ./frontend
+    ports: ["3000:3000"]
+    environment: { API_URL: "http://api:8000", NEXT_PUBLIC_API_URL: "/api/v1" }
+    depends_on: [api]
+  api:
+    build: ./backend
+    ports: ["8000:8000"]
+    environment:
+      DATABASE_URL: "postgresql://umd:umd@postgres:5432/umd"
+      REDIS_URL: "redis://redis:6379/0"
+      STORAGE_DIR: "/tmp/umd-storage"
+    depends_on: { postgres: { condition: service_healthy }, redis: { condition: service_healthy } }
+    volumes: ["umd-storage:/tmp/umd-storage"]
+  worker:
+    build: ./backend
+    command: ["python", "-m", "rq", "worker", "--url", "redis://redis:6379/0"]
+    environment: { REDIS_URL: "redis://redis:6379/0", STORAGE_DIR: "/tmp/umd-storage" }
+    depends_on: [redis]
+    volumes: ["umd-storage:/tmp/umd-storage"]
+  cleanup:
+    build: ./backend
+    command: ["python", "worker.py", "cleanup"]
+    environment: { STORAGE_DIR: "/tmp/umd-storage" }
+    volumes: ["umd-storage:/tmp/umd-storage"]
+  postgres:
+    image: postgres:16-alpine
+    environment: { POSTGRES_USER: umd, POSTGRES_PASSWORD: umd, POSTGRES_DB: umd }
+    volumes: ["umd-pgdata:/var/lib/postgresql/data", "./backend/db/migrations:/docker-entrypoint-initdb.d"]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U umd"], interval: 5s, timeout: 5s, retries: 10 }
+  redis:
+    image: redis:7-alpine
+    healthcheck: { test: ["CMD", "redis-cli", "ping"], interval: 5s, timeout: 5s, retries: 10 }
+volumes: { umd-storage: {}, umd-pgdata: {} }

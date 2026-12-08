@@ -1,0 +1,60 @@
+# Universal Media Downloader — Render Blueprint (free tier, low traffic)
+# Usage: push this repo to GitHub, then in Render Dashboard:
+#   New + -> Blueprint -> connect the repo -> Apply.
+# Keep the service names below unchanged: the web service calls the API
+# at https://umd-api.onrender.com (Render gives each web service a
+# <name>.onrender.com URL). No Postgres/Redis yet: the backend in this
+# build uses its in-memory job store (see BUILD_REPORT.md). That is fine
+# for a few users downloading short reels; add the free Postgres/Redis
+# services later if you need persistence. Free Postgres expires after
+# 30 days, so do not rely on it for permanent data.
+#
+# Free-tier notes (Render, Dec 2026):
+# - Both services are plan: free ($0, 512 MB RAM, 750 instance-hours/month).
+# - A free service sleeps after 15 min idle; the first request after
+#   that takes ~1 min to wake it. With few users this is acceptable.
+# - No persistent disk on free: downloaded files live in /tmp and are
+#   wiped on restart — by design, this app is temporary-storage only.
+# - Reels are short, so a 512 MB worker can handle them; long videos
+#   (>10 min / >500 MB) will hit the app's own 500 MB limit first.
+# - Instagram reels are the hardest source: many require login or are
+#   blocked by the platform, so some will still fail honestly with
+#   extraction_failed even with the backend live. YouTube / direct
+#   MP4 / MP3 links work best.
+
+services:
+  # --- Backend: FastAPI + yt-dlp + FFmpeg (Docker, so FFmpeg is included) ---
+  - type: web
+    name: umd-api
+    runtime: docker
+    plan: free
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    dockerCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/v1/health
+    envVars:
+      - key: STORAGE_DIR
+        value: /tmp/umd-storage
+      - key: CORS_ORIGINS
+        value: https://umd-web.onrender.com
+      # Keep the default rate limits from the spec (5 analyze/min,
+      # 3 downloads/min, 2 concurrent, 500 MB max). Tune in
+      # backend/app/rate_limit.py if needed.
+
+  # --- Frontend: Next.js (native Node; /api/* is proxied server-side
+  #     to the API via the rewrite in frontend/next.config.js) ---
+  - type: web
+    name: umd-web
+    runtime: node
+    plan: free
+    rootDir: frontend
+    buildCommand: npm install --no-audit --no-fund && npm run build
+    startCommand: npm start -- -p $PORT
+    healthCheckPath: /
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: API_URL
+        value: https://umd-api.onrender.com
+      - key: NEXT_PUBLIC_API_URL
+        value: /api/v1

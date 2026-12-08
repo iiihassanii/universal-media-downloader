@@ -1,0 +1,4 @@
+export default function Page() {
+  const faqs = [["Is it free?","Yes, free at launch with no account."],["Which content can I download?","Only content you own, are licensed to download, or are otherwise authorized to access."],["Why did analysis fail?","The source may be private, deleted, unsupported, or rate-limited. Try a public link."],["How long are files kept?","About one hour, then they are deleted automatically."],["Can I download a whole gallery as ZIP?","Yes — select the images you want, choose ZIP as the delivery mode. Individual downloads are the default."]];
+  return <div className="space-y-4"><h1 className="text-3xl font-bold">FAQ</h1>{faqs.map(([q,a]) => <details key={q} className="rounded-xl border p-4 bg-white dark:bg-slate-900"><summary className="font-semibold cursor-pointer">{q}</summary><p className="text-sm text-slate-500 mt-2">{a}</p></details>)}</div>;
+}
