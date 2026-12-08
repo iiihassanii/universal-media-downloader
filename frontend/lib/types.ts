@@ -11,7 +11,7 @@ export type Lang = "en" | "ar";
 export const STRINGS: Record<Lang, Record<string, string>> = {
   en: {
     navSupported: "Supported sites", navFaq: "FAQ", navAbout: "About",
-    heroA: "Download media,", heroB: "the honest way.",
+    heroA: "Any link. Any format.", heroB: "Yours to keep.",
     tagline: "Paste a link. See every real format, pick one, and save it. Video, audio-only, images and whole galleries.",
     paste: "Paste a media URL", pasteBtn: "Paste", clear: "Clear", analyze: "Analyze", analyzing: "Analyzing…",
     legalLine: "No account. No permanent storage. Only content you own or are allowed to download. No DRM or login bypass.",
@@ -36,6 +36,8 @@ export const STRINGS: Record<Lang, Record<string, string>> = {
     galleryTitle: "Images", imagesCount: "{n} images", selectAll: "Select all", deselectAll: "Deselect all", selectedOf: "{a} of {b} selected",
     downloadAll: "Download all (ZIP)", downloadSelected: "Download selected ({n})", asZip: "Pack the selected images as one ZIP",
     saveImage: "Save image", preview: "Preview", close: "Close", imageN: "Image {n}", zipReady: "ZIP is ready.",
+    saveToPhotos: "Save to Photos", preparingShare: "Preparing…",
+    shareHint: "On iPhone this opens the share sheet: choose \"Save Image\" or \"Save Video\" to keep it in your Photos library.",
     savingMany: "Saving {n} images one by one. If your browser asks, allow multiple downloads.",
     mixedNote: "This post also contains video. It is listed below.",
     err_invalid_url: "That does not look like a valid link.", err_unsupported_source: "This site is not supported yet.", err_ssrf_blocked: "That address is not allowed.", err_unresolvable_host: "We could not find that website.",
@@ -54,7 +56,7 @@ export const STRINGS: Record<Lang, Record<string, string>> = {
   },
   ar: {
     navSupported: "المواقع المدعومة", navFaq: "الأسئلة الشائعة", navAbout: "حول",
-    heroA: "حمّل الوسائط،", heroB: "بطريقة نزيهة.",
+    heroA: "أي رابط. أي صيغة.", heroB: "تبقى ملكك.",
     tagline: "الصق الرابط، شاهد كل الصيغ المتاحة فعلاً، اختر واحدة واحفظها. فيديو أو صوت فقط أو صور ومعارض كاملة.",
     paste: "الصق رابط الوسائط", pasteBtn: "لصق", clear: "مسح", analyze: "تحليل", analyzing: "جارٍ التحليل…",
     legalLine: "بدون حساب. بدون تخزين دائم. فقط المحتوى الذي تملكه أو يُسمح لك بتنزيله. بدون تجاوز DRM أو تسجيل الدخول.",
@@ -79,6 +81,8 @@ export const STRINGS: Record<Lang, Record<string, string>> = {
     galleryTitle: "الصور", imagesCount: "{n} صور", selectAll: "تحديد الكل", deselectAll: "إلغاء تحديد الكل", selectedOf: "{a} من {b} محددة",
     downloadAll: "تنزيل الكل (ZIP)", downloadSelected: "تنزيل المحدد ({n})", asZip: "ضم الصور المحددة في ملف ZIP واحد",
     saveImage: "حفظ الصورة", preview: "معاينة", close: "إغلاق", imageN: "صورة {n}", zipReady: "ملف ZIP جاهز.",
+    saveToPhotos: "حفظ في الصور", preparingShare: "جارٍ التجهيز…",
+    shareHint: "على iPhone تفتح ورقة المشاركة: اختر \"حفظ الصورة\" أو \"حفظ الفيديو\" للاحتفاظ به في مكتبة الصور.",
     savingMany: "جارٍ حفظ {n} صور واحدة تلو الأخرى. إذا سأل المتصفح فاسمح بالتنزيلات المتعددة.",
     mixedNote: "يحتوي هذا المنشور أيضاً على فيديو. هو مدرج أدناه.",
     err_invalid_url: "هذا لا يبدو رابطاً صالحاً.", err_unsupported_source: "هذا الموقع غير مدعوم بعد.", err_ssrf_blocked: "هذا العنوان غير مسموح.", err_unresolvable_host: "تعذر العثور على هذا الموقع.",

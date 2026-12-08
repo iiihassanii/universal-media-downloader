@@ -55,7 +55,7 @@ footer a{color:var(--muted)}
 <header><div class="hd"><div class="logo">⬇️ Universal <span>Media Downloader</span></div><div><button class="btn" id="langBtn">العربية</button> <button class="btn" id="themeBtn">🌙 Dark</button></div></div></header>
 <div class="wrap">
   <section class="hero">
-    <h1 data-i18n="h1">Download media, <span>the honest way.</span></h1>
+    <h1 data-i18n="h1">Any link. Any format. <span>Yours to keep.</span></h1>
     <p data-i18n="tag">Save public media you are allowed to download — video, audio, images and galleries. No account. Temporary files only.</p>
     <div class="inputrow"><input type="url" id="urlInput" dir="ltr" placeholder="https://…" aria-label="Paste a media URL"><button class="btn primary" id="analyzeBtn" data-i18n="analyze">Analyze</button></div>
     <div class="err" id="error" role="alert"></div>
@@ -107,7 +107,7 @@ footer a{color:var(--muted)}
 "use strict";
 const $=s=>document.querySelector(s);
 const PLATFORMS=[["youtube.com","youtu.be","youtube"],["instagram.com","instagram"],["tiktok.com","tiktok"],["x.com","twitter.com","x"],["facebook.com","fb.watch","facebook"],["pinterest.com","pin.it","pinterest"],["vimeo.com","vimeo"],["reddit.com","reddit"],["soundcloud.com","soundcloud"],["twitch.tv","twitch"]];
-const I18N={en:{h1:'Download media, <span>the honest way.</span>',tag:'Save public media you are allowed to download — video, audio, images and galleries. No account. Temporary files only.',analyze:'Analyze',ind:'Download individually — original files',zip:'Download selected images as ZIP',supported:'Supported sources',how:'How it works',faq:'FAQ',invalid:'Please enter a valid http(s) URL.',unsupported:'This source is not supported yet.'},ar:{h1:'نزّل الوسائط <span>بالطريقة الصحيحة.</span>',tag:'احفظ الوسائط العامة المسموح بتنزيلها — فيديو وصوت وصور ومعارض. بدون حساب. ملفات مؤقتة فقط.',analyze:'تحليل',ind:'تنزيل فردي — الملفات الأصلية',zip:'تنزيل الصور المحددة كملف ZIP',supported:'المصادر المدعومة',how:'كيف يعمل',faq:'الأسئلة الشائعة',invalid:'يرجى إدخال رابط http(s) صالح.',unsupported:'هذا المصدر غير مدعوم بعد.'}};
+const I18N={en:{h1:'Any link. Any format. <span>Yours to keep.</span>',tag:'Save public media you are allowed to download — video, audio, images and galleries. No account. Temporary files only.',analyze:'Analyze',ind:'Download individually — original files',zip:'Download selected images as ZIP',supported:'Supported sources',how:'How it works',faq:'FAQ',invalid:'Please enter a valid http(s) URL.',unsupported:'This source is not supported yet.'},ar:{h1:'أي رابط. أي صيغة. <span>تبقى ملكك.</span>',tag:'احفظ الوسائط العامة المسموح بتنزيلها — فيديو وصوت وصور ومعارض. بدون حساب. ملفات مؤقتة فقط.',analyze:'تحليل',ind:'تنزيل فردي — الملفات الأصلية',zip:'تنزيل الصور المحددة كملف ZIP',supported:'المصادر المدعومة',how:'كيف يعمل',faq:'الأسئلة الشائعة',invalid:'يرجى إدخال رابط http(s) صالح.',unsupported:'هذا المصدر غير مدعوم بعد.'}};
 let lang=localStorage.getItem('umd-lang')||'en', theme=localStorage.getItem('umd-theme')||'light';
 let selected=new Set(), galleryUrls=[], chosenFormat=null;
 function applyLang(){document.documentElement.lang=lang;document.documentElement.dir=lang==='ar'?'rtl':'ltr';$('#langBtn').textContent=lang==='en'?'العربية':'English';document.querySelectorAll('[data-i18n]').forEach(el=>{const k=el.dataset.i18n;if(I18N[lang][k])el.innerHTML=I18N[lang][k];});localStorage.setItem('umd-lang',lang);}

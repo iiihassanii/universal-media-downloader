@@ -3,7 +3,23 @@ import "./globals.css";
 import Providers from "@/components/Providers";
 import SiteHeader from "@/components/SiteHeader";
 import SiteFooter from "@/components/SiteFooter";
-export const metadata: Metadata = { title: "Universal Media Downloader", description: "Paste a link, analyze, download the media you are allowed to save.", manifest: "/manifest.webmanifest" };
+export const metadata: Metadata = {
+  title: "Universal Media Downloader",
+  description: "Paste a link, analyze, download the media you are allowed to save.",
+  manifest: "/manifest.webmanifest",
+  applicationName: "Universal Media Downloader",
+  icons: {
+    icon: [
+      { url: "/favicon-16x16.png", sizes: "16x16", type: "image/png" },
+      { url: "/favicon-32x32.png", sizes: "32x32", type: "image/png" },
+      { url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
+      { url: "/icons/icon-512.png", sizes: "512x512", type: "image/png" },
+    ],
+    shortcut: ["/favicon.ico"],
+    apple: [{ url: "/icons/apple-touch-icon.png", sizes: "180x180", type: "image/png" }],
+  },
+  appleWebApp: { capable: true, statusBarStyle: "default", title: "Media DL" },
+};
 export const viewport: Viewport = { themeColor: "#7c3aed", width: "device-width", initialScale: 1 };
 // Runs before first paint so the saved theme and language apply with no flash.
 const INIT = `try{var d=document.documentElement,t=localStorage.getItem('umd-theme')||(matchMedia('(prefers-color-scheme: light)').matches?'light':'dark'),l=localStorage.getItem('umd-lang')||(navigator.language&&navigator.language.indexOf('ar')==0?'ar':'en');d.classList.toggle('dark',t==='dark');d.lang=l;d.dir=l==='ar'?'rtl':'ltr'}catch(e){}`;

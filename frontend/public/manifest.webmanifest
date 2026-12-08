@@ -1,1 +1,25 @@
-{"name":"Universal Media Downloader","short_name":"Media DL","start_url":"/","display":"standalone","background_color":"#ffffff","theme_color":"#7c3aed","description":"Paste a link, analyze, download the media you are allowed to save.","icons":[{"src":"/icons/icon-192.png","sizes":"192x192","type":"image/png"},{"src":"/icons/icon-512.png","sizes":"512x512","type":"image/png"}],"share_target":{"action":"/share","method":"GET","params":{"title":"title","text":"text","url":"url"}}}
+{
+  "name": "Universal Media Downloader",
+  "short_name": "Media DL",
+  "description": "Paste a link, analyze, download the media you are allowed to save.",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#ffffff",
+  "theme_color": "#7c3aed",
+  "lang": "en",
+  "categories": ["utilities"],
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/maskable-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+    { "src": "/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "share_target": {
+    "action": "/share",
+    "method": "GET",
+    "params": { "title": "title", "text": "text", "url": "url" }
+  }
+}

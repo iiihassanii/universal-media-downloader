@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { DownloadJob, FormatKind, MediaFormat, MediaItem } from "@/lib/types";
 import { fmtSize } from "@/lib/types";
 import { api, ApiError, fileUrl, pollJob } from "@/lib/api";
+import { canShareFiles, fetchAsFile, shareFiles } from "@/lib/share";
 import { useApp } from "./Providers";
 import ProgressTracker from "./ProgressTracker";
 
@@ -27,8 +28,15 @@ export default function FormatPicker({ media }: { media: MediaItem }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [doneId, setDoneId] = useState<string | null>(null);
+  const [sharing, setSharing] = useState(false);
+  const [shareOk, setShareOk] = useState(false);
   const run = useRef(0);
   useEffect(() => { setSel(groups[tab][0]?.format_id ?? ""); setJob(null); setError(null); setDoneId(null); }, [tab, groups]);
+  // Only offer "Save to Photos" where the share sheet can really take a video/audio file
+  // (iOS 15+ Safari, Chrome on Windows/Android); other browsers keep the plain download.
+  useEffect(() => {
+    try { setShareOk(canShareFiles([new File(["x"], "umd.mp4", { type: "video/mp4" })])); } catch { setShareOk(false); }
+  }, []);
   if (available.length === 0) return null;
 
   const label = (f: MediaFormat) => {
@@ -57,6 +65,20 @@ export default function FormatPicker({ media }: { media: MediaItem }) {
     finally { if (my === run.current) setBusy(false); }
   }
 
+  /** Send the finished file to the native share sheet ("Save Video" into Photos on iOS).
+   *  Falls back to the normal download when the sheet cannot take the file. */
+  async function saveToPhotos() {
+    if (!doneId) return;
+    setSharing(true); setError(null);
+    try {
+      const name = job?.files?.[0]?.name || "media";
+      const f = await fetchAsFile(fileUrl(doneId), name);
+      const shared = await shareFiles([f]);
+      if (!shared) triggerDownload(fileUrl(doneId));
+    } catch { triggerDownload(fileUrl(doneId)); }
+    finally { setSharing(false); }
+  }
+
   const tabLabel: Record<FormatKind, string> = { video_audio: t("tabVideoAudio"), audio: t("tabAudio"), video_only: `${t("tabVideoOnly")} · ${t("noAudio")}` };
   const icon: Record<FormatKind, string> = { video_audio: "🎬", audio: "🎧", video_only: "🔇" };
   return (
@@ -82,8 +104,10 @@ export default function FormatPicker({ media }: { media: MediaItem }) {
         <div className="flex flex-wrap items-center gap-3 rounded-xl border border-emerald-300/60 bg-emerald-50 dark:border-emerald-400/30 dark:bg-emerald-500/10 px-3 py-2 text-sm text-emerald-800 dark:text-emerald-200">
           <span>✓ {t("ready")}</span>
           <a href={fileUrl(doneId)} download className="btn-outline !py-1.5">{t("saveFile")}</a>
+          {shareOk && <button onClick={saveToPhotos} disabled={sharing} className="btn-outline !py-1.5">{sharing ? t("preparingShare") : t("saveToPhotos")}</button>}
         </div>
       )}
+      {doneId && !busy && shareOk && <p className="text-xs text-slate-500 dark:text-slate-400">{t("shareHint")}</p>}
       {error && (
         <div role="alert" className="flex flex-wrap items-center gap-3 rounded-xl border border-red-300/60 bg-red-50 dark:border-red-400/30 dark:bg-red-500/10 px-3 py-2 text-sm text-red-700 dark:text-red-300">
           <span>{err(error)}</span><button onClick={start} className="btn-outline !py-1.5">{t("retry")}</button>

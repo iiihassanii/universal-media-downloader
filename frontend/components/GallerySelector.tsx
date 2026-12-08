@@ -1,7 +1,8 @@
 "use client";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { DownloadJob, MediaImage } from "@/lib/types";
 import { api, ApiError, fileUrl, imageUrl, pollJob } from "@/lib/api";
+import { canShareFiles, fetchAsFile, shareFiles } from "@/lib/share";
 import { useApp } from "./Providers";
 import ProgressTracker from "./ProgressTracker";
 import { triggerDownload } from "./FormatPicker";
@@ -13,12 +14,21 @@ export default function GallerySelector({ mediaId, images }: { mediaId: string; 
   const [lightbox, setLightbox] = useState<MediaImage | null>(null);
   const [broken, setBroken] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
+  const [sharing, setSharing] = useState(false);
+  const [shareOk, setShareOk] = useState(false);
   const [job, setJob] = useState<DownloadJob | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState("");
   const zipId = useRef<string | null>(null);
   const [zipDone, setZipDone] = useState<string | null>(null);
   const toggle = (id: string) => setSelected((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+
+  // The native share sheet only supports files on some browsers (iOS 15+ Safari, Chrome on
+  // Windows/Android). Probe with a real image File so the "Save to Photos" path only shows
+  // where it can actually work; everywhere else we keep plain downloads.
+  useEffect(() => {
+    try { setShareOk(canShareFiles([new File(["x"], "umd.jpg", { type: "image/jpeg" })])); } catch { setShareOk(false); }
+  }, []);
 
   async function zip(ids: string[]) {
     setBusy(true); setError(null); setNote(""); setZipDone(null);
@@ -35,6 +45,36 @@ export default function GallerySelector({ mediaId, images }: { mediaId: string; 
     setError(null); setNote(t("savingMany", { n: ids.length }));
     for (const id of ids) { triggerDownload(imageUrl(mediaId, id, true)); await new Promise((r) => setTimeout(r, 450)); }
     if (ids.length === 1) setNote("");
+  }
+
+  /** Share sheet ("Save Image(s)" into Photos on iOS) for one image, with download fallback. */
+  async function saveOne(img: MediaImage) {
+    setError(null);
+    if (!shareOk) { triggerDownload(imageUrl(mediaId, img.id, true)); return; }
+    setSharing(true);
+    try {
+      const f = await fetchAsFile(imageUrl(mediaId, img.id), `image-${img.position + 1}`);
+      const shared = await shareFiles([f]);
+      if (!shared) triggerDownload(imageUrl(mediaId, img.id, true));
+    } catch { triggerDownload(imageUrl(mediaId, img.id, true)); }
+    finally { setSharing(false); }
+  }
+
+  /** Share the selected images together so the sheet offers "Save N Images" on iOS.
+   *  Falls back to one-by-one downloads when sharing is unavailable or fails. */
+  async function saveToPhotos(ids: string[]) {
+    setSharing(true); setError(null); setNote("");
+    try {
+      const files: File[] = [];
+      for (const id of ids) {
+        const img = images.find((i) => i.id === id);
+        if (!img) continue;
+        files.push(await fetchAsFile(imageUrl(mediaId, id), `image-${img.position + 1}`));
+      }
+      const shared = await shareFiles(files);
+      if (!shared) await individually(ids);
+    } catch (e) { setError(e instanceof ApiError ? e.code : "network"); }
+    finally { setSharing(false); }
   }
   const chosen = images.filter((i) => selected.has(i.id)).map((i) => i.id);
 
@@ -59,17 +99,19 @@ export default function GallerySelector({ mediaId, images }: { mediaId: string; 
               <span className={`pointer-events-none absolute top-2 start-2 grid h-6 w-6 place-items-center rounded-full text-xs font-bold ${on ? "bg-violet-600 text-white" : "bg-black/50 text-white/80"}`}>{on ? "✓" : img.position + 1}</span>
               <div className="absolute bottom-2 end-2 flex gap-1">
                 <button onClick={() => setLightbox(img)} className="rounded-full bg-black/60 text-white text-xs px-2.5 py-1 hover:bg-black/80">{t("preview")}</button>
-                <a href={imageUrl(mediaId, img.id, true)} download aria-label={`${t("saveImage")} ${img.position + 1}`} title={t("saveImage")} className="grid h-7 w-7 place-items-center rounded-full bg-violet-600 text-white hover:bg-violet-700">↓</a>
+                <button onClick={() => saveOne(img)} aria-label={`${t("saveImage")} ${img.position + 1}`} title={shareOk ? t("saveToPhotos") : t("saveImage")} className="grid h-7 w-7 place-items-center rounded-full bg-violet-600 text-white hover:bg-violet-700">{shareOk ? "⤴" : "↓"}</button>
               </div>
             </div>
           );
         })}
       </div>
       <div className="flex flex-col sm:flex-row sm:items-center gap-3">
-        <button disabled={busy} onClick={() => zip(images.map((i) => i.id))} className="btn">{busy ? t("preparing") : t("downloadAll")}</button>
-        <button disabled={busy || chosen.length === 0} onClick={() => (asZip ? zip(chosen) : individually(chosen))} className="btn-outline">{t("downloadSelected", { n: chosen.length })}</button>
+        <button disabled={busy || sharing} onClick={() => zip(images.map((i) => i.id))} className="btn">{busy ? t("preparing") : t("downloadAll")}</button>
+        <button disabled={busy || sharing || chosen.length === 0} onClick={() => (asZip ? zip(chosen) : individually(chosen))} className="btn-outline">{t("downloadSelected", { n: chosen.length })}</button>
+        {shareOk && <button disabled={sharing || chosen.length === 0} onClick={() => saveToPhotos(chosen)} className="btn-outline">{sharing ? t("preparingShare") : t("saveToPhotos")}</button>}
         <label className="flex items-center gap-2 text-sm text-slate-600 dark:text-slate-300"><input type="checkbox" checked={asZip} onChange={(e) => setAsZip(e.target.checked)} className="h-4 w-4 accent-violet-600" />{t("asZip")}</label>
       </div>
+      {shareOk && <p className="text-xs text-slate-500 dark:text-slate-400">{t("shareHint")}</p>}
       {busy && job && <ProgressTracker status={job.status} progress={job.progress ?? 0} />}
       {note && <p className="text-sm text-slate-600 dark:text-slate-300">{note} {zipDone && <a className="underline font-semibold" href={fileUrl(zipDone)} download>{t("saveFile")}</a>}</p>}
       {error && <p role="alert" className="rounded-xl border border-red-300/60 bg-red-50 dark:border-red-400/30 dark:bg-red-500/10 px-3 py-2 text-sm text-red-700 dark:text-red-300">{err(error)}</p>}
