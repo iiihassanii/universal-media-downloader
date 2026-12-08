@@ -74,7 +74,9 @@ def _classify(stderr: str) -> tuple[str, str]:
     if "?" in detail:
         detail = detail.split("?", 1)[0]
     err = (stderr or "").lower()
-    if "private" in err or "login" in err or "sign in" in err:
+    if "sign in to confirm" in err or "not a bot" in err:
+        return "source_blocked_bot_check", detail
+    if "private" in err or "login" in err or "logged-in" in err or "sign in" in err:
         return "private_or_restricted", detail
     if "unsupported url" in err:
         return "unsupported_source", detail
@@ -120,13 +122,20 @@ def extract(url: str) -> dict:
         proc = _run_ytdlp(base + args + [url])
         if proc is None:
             return False, {"error_code": "analysis_timeout"}
-        if proc.returncode == 0:
+        # --max-downloads 1 makes yt-dlp exit 101 ("max downloads reached") even
+        # when --dump-json succeeded. Treat 0 and 101 as success if JSON came out.
+        if proc.returncode in (0, 101) and (proc.stdout or "").strip():
             try:
-                info = json.loads(proc.stdout)
+                info = json.loads(proc.stdout.strip().splitlines()[0])
             except Exception:
-                return False, {"error_code": "extraction_failed"}
-            return True, _normalize(info, url, platform)
-        last_code, last_detail = _classify(proc.stderr)
+                info = None
+            if info:
+                return True, _normalize(info, url, platform)
+        code, detail = _classify(proc.stderr)
+        # Keep the first meaningful error; the generic fallback usually just
+        # says "Unsupported URL" and would hide the real cause (e.g. bot check).
+        if not last_detail or last_code == "extraction_failed":
+            last_code, last_detail = code, detail
         # Private / removed / unsupported: retrying will not help.
         if last_code in ("private_or_restricted", "unsupported_source", "source_unavailable"):
             break
