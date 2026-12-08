@@ -42,3 +42,12 @@ def make_zip(job_id: str, files: list[tuple[str, bytes]], archive_name: str = "i
                 seen[base] = 0
             z.writestr(base, data)
     return out
+
+
+def make_zip_from_paths(job_id: str, paths: list, archive_name: str = "images.zip") -> Path:
+    """ZIP of already-downloaded images, stored without recompression."""
+    out = job_dir(job_id) / safe_filename(archive_name, "images.zip")
+    with zipfile.ZipFile(out, "w", compression=zipfile.ZIP_STORED) as z:
+        for p in paths:
+            z.write(p, arcname=safe_filename(Path(p).name, "image"))
+    return out

@@ -1,39 +1,38 @@
 "use client";
 import { useState } from "react";
-import { useRouter } from "next/navigation";
-import type { MediaItem, MediaFormat } from "@/lib/types";
-import { api } from "@/lib/api";
-import FormatSelector from "./FormatSelector";
+import type { MediaItem } from "@/lib/types";
+import { fmtDuration } from "@/lib/types";
+import FormatPicker from "./FormatPicker";
 import GallerySelector from "./GallerySelector";
 import { useApp } from "./Providers";
+
 export default function AnalysisResult({ media }: { media: MediaItem }) {
-  const [msg, setMsg] = useState("");
-  const router = useRouter(); const { t } = useApp();
-  async function downloadFormat(f: MediaFormat) {
-    setMsg("");
-    try { const j = await api.createDownload({ media_id: media.id, format_id: f.format_id, output_type: f.type, preserve_original: f.is_original }); router.push(`/processing/${j.id}?kind=download`); }
-    catch (e) { setMsg(e instanceof Error ? e.message : "error"); }
-  }
-  async function downloadImages(ids: string[], mode: "individual" | "zip") {
-    setMsg("");
-    try { const j = await api.createDownload({ media_id: media.id, download_type: "images", selected_image_ids: ids, delivery_mode: mode, preserve_original: true }); router.push(`/processing/${j.id}?kind=download`); }
-    catch (e) { setMsg(e instanceof Error ? e.message : "error"); }
-  }
+  const { t } = useApp();
+  const [imgOk, setImgOk] = useState(true);
+  const hasImages = media.images.length > 0;
+  const hasFormats = media.formats.length > 0;
   return (
-    <div className="space-y-6">
+    <section className="card p-4 sm:p-6 space-y-5" aria-label={media.title}>
       <div className="flex gap-4 items-start">
-        {media.thumbnail && <img src={media.thumbnail} alt="" className="w-32 h-20 object-cover rounded-xl" />}
-        <div><span className="text-xs font-semibold uppercase tracking-wide text-violet-600">{media.platform_name}</span>
-          <h1 className="text-xl font-bold">{media.title}</h1>
-          {media.duration ? <p className="text-sm text-slate-500">{Math.floor(media.duration / 60)}:{String(media.duration % 60).padStart(2, "0")}</p> : null}
-          {media.description && <p className="text-sm text-slate-500 line-clamp-2 mt-1">{media.description}</p>}</div>
+        {media.thumbnail && imgOk && (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={media.thumbnail} alt="" referrerPolicy="no-referrer" onError={() => setImgOk(false)} className="w-28 sm:w-40 aspect-video object-cover rounded-xl bg-slate-200 dark:bg-slate-800 shrink-0" />
+        )}
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="chip bg-violet-100 text-violet-700 dark:bg-violet-500/20 dark:text-violet-300">{media.platform_name}</span>
+            {media.duration ? <span className="text-xs text-slate-500 dark:text-slate-400" dir="ltr">{fmtDuration(media.duration)}</span> : null}
+            {hasImages && <span className="text-xs text-slate-500 dark:text-slate-400">{t("imagesCount", { n: media.images.length })}</span>}
+          </div>
+          <h2 className="text-lg sm:text-xl font-bold mt-1 break-words">{media.title}</h2>
+          {media.description && <p className="text-sm text-slate-500 dark:text-slate-400 line-clamp-2 mt-1 break-words">{media.description}</p>}
+        </div>
       </div>
-      {media.subtitles && media.subtitles.length > 0 && <p className="text-sm">Subtitles: {media.subtitles.map((s) => s.lang).join(", ")}</p>}
-      {media.images.length > 1 ? <GallerySelector images={media.images} onDownload={downloadImages} /> : <>
-        <h2 className="font-semibold text-lg">{t("formats")}</h2>
-        <FormatSelector formats={media.formats} onSelect={downloadFormat} />
-      </>}
-      {msg && <p role="alert" className="text-sm text-red-600">{msg}</p>}
-    </div>
+      {hasImages && <GallerySelector mediaId={media.id} images={media.images} />}
+      {hasImages && hasFormats && <p className="text-sm text-slate-500 dark:text-slate-400">{t("mixedNote")}</p>}
+      {hasFormats && <FormatPicker media={media} />}
+      {!hasImages && !hasFormats && <p className="text-slate-500">{t("noFormats")}</p>}
+      {media.subtitles && media.subtitles.length > 0 && <p className="text-xs text-slate-500 dark:text-slate-400">{t("subtitles")}: {media.subtitles.map((s) => s.lang).join(", ")}</p>}
+    </section>
   );
 }

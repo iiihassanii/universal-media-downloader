@@ -3,8 +3,8 @@ import hashlib, hmac, os, time
 from collections import defaultdict, deque
 
 SECRET = os.environ.get("RATE_LIMIT_SECRET", "dev-only-change-me")
-LIMITS = {"analyze": (5, 60), "download": (3, 60)}  # (max, window seconds)
-MAX_CONCURRENT = 2
+LIMITS = {"analyze": (int(os.environ.get("RATE_ANALYZE_PER_MIN", "10")), 60), "download": (int(os.environ.get("RATE_DOWNLOAD_PER_MIN", "8")), 60)}  # (max, window seconds)
+MAX_CONCURRENT = int(os.environ.get("MAX_CONCURRENT_DOWNLOADS", "3"))
 MAX_OUTPUT_BYTES = 500 * 1024 * 1024
 
 _buckets = defaultdict(deque)  # (hashed_key, action) -> deque[timestamps]

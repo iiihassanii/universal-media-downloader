@@ -63,6 +63,23 @@ class JobStore:
                 job["completed_at"] = datetime.now(timezone.utc).isoformat()
             return dict(job)
 
+    def transition_progress(self, store_name, job_id, progress):
+        """Update progress only (no state change) while a job is running."""
+        with self._lock:
+            job = getattr(self, store_name).get(job_id)
+            if job and job["status"] not in ("completed", "failed", "cancelled", "expired"):
+                job["progress"] = max(0.0, min(100.0, float(progress)))
+
+    def prune(self, max_age_hours=2):
+        """Drop old in-memory jobs/media so a long-running server does not leak memory."""
+        cutoff = datetime.now(timezone.utc) - timedelta(hours=max_age_hours)
+        with self._lock:
+            for table in (self.analysis, self.downloads):
+                for k in [k for k, v in table.items() if datetime.fromisoformat(v["created_at"]) < cutoff]:
+                    del table[k]
+            for k in [k for k, v in self.media.items() if datetime.fromisoformat(v.get("_created", cutoff.isoformat())) < cutoff]:
+                del self.media[k]
+
     def get(self, store_name, job_id):
         with self._lock:
             j = getattr(self, store_name).get(job_id)
@@ -70,6 +87,7 @@ class JobStore:
 
     def put_media(self, media):
         with self._lock:
+            media["_created"] = datetime.now(timezone.utc).isoformat()
             self.media[media["id"]] = media; return dict(media)
 
     def get_media(self, media_id):
